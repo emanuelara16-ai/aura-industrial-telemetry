@@ -1,0 +1,1698 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <title>PRUEBA EMA 123</title>
+
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+    <style>
+
+        body {
+            background: #080810;
+            color: #ffffff;
+
+            font-family:
+                'Segoe UI',
+                Tahoma,
+                Geneva,
+                Verdana,
+                sans-serif;
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            min-height: 100vh;
+
+            margin: 0;
+        }
+
+
+        .container {
+            text-align: center;
+
+            background:
+                rgba(15, 15, 25, 0.8);
+
+            padding: 30px;
+
+            border-radius: 15px;
+
+            box-shadow:
+                0 0 20px rgba(0, 243, 255, 0.2);
+
+            border:
+                1px solid rgba(0, 243, 255, 0.1);
+        }
+
+
+        /* =====================================================
+           ÁREA VISUAL
+           ===================================================== */
+
+        #aura-visual {
+
+            position: relative;
+
+            width: 380px;
+            height: 380px;
+
+            margin: 0 auto 20px;
+        }
+
+
+        #aura-sprite,
+        #aura-transition {
+
+            position: absolute;
+
+            top: 0;
+            left: 0;
+
+            width: 380px;
+            height: 380px;
+
+            object-fit: contain;
+        }
+
+
+        #aura-sprite {
+
+            animation:
+                auraFlotar 4s ease-in-out infinite;
+
+            will-change: transform;
+        }
+
+
+        #aura-transition {
+
+            display: none;
+
+            pointer-events: none;
+
+            background: transparent;
+        }
+
+
+        @keyframes auraFlotar {
+
+            0% {
+                transform: translateY(0px);
+            }
+
+            50% {
+                transform: translateY(-10px);
+            }
+
+            100% {
+                transform: translateY(0px);
+            }
+
+        }
+
+
+        /* =====================================================
+           TEXTOS
+           ===================================================== */
+
+        #estado {
+
+            font-size: 1.2rem;
+
+            font-weight: bold;
+
+            margin-bottom: 15px;
+
+            letter-spacing: 1px;
+        }
+
+
+        #telemetria {
+
+            font-family: monospace;
+
+            font-size: 1rem;
+
+            color: #a0a0c0;
+
+            margin-bottom: 10px;
+        }
+
+
+        #riesgo {
+
+            font-size: 0.95rem;
+
+            font-weight: bold;
+
+            min-height: 20px;
+        }
+
+    </style>
+
+</head>
+
+
+
+<body>
+
+
+<div class="container">
+
+
+    <!-- =====================================================
+         ÁREA VISUAL DE AURA
+         ===================================================== -->
+
+    <div id="aura-visual">
+
+
+        <!-- Sprite principal -->
+
+        <img
+            id="aura-sprite"
+            src="/static/AURA OJOS CERRADOS.png"
+            alt="AURA Sprite"
+        >
+
+
+        <!-- Videos de transición -->
+
+        <video
+            id="aura-transition"
+            muted
+            playsinline
+            preload="auto"
+        ></video>
+
+
+    </div>
+
+
+    <!-- Estado -->
+
+    <div id="estado">
+        CONECTANDO CON AURA...
+    </div>
+
+
+    <!-- Telemetría -->
+
+    <div id="telemetria">
+        T: --°C | P: --PSI | I: --A
+    </div>
+
+
+    <!-- Riesgo -->
+
+    <div id="riesgo"></div>
+
+
+</div>
+
+
+
+<script>
+
+
+// =============================================================
+// SOCKET.IO
+// =============================================================
+
+const socket = io({
+
+    transports: [
+        'websocket',
+        'polling'
+    ],
+
+    upgrade: true
+
+});
+
+
+
+// =============================================================
+// ELEMENTOS HTML
+// =============================================================
+
+const sprite =
+    document.getElementById(
+        'aura-sprite'
+    );
+
+
+const transitionVideo =
+    document.getElementById(
+        'aura-transition'
+    );
+
+
+const estado =
+    document.getElementById(
+        'estado'
+    );
+
+
+const telemetria =
+    document.getElementById(
+        'telemetria'
+    );
+
+
+const riesgo =
+    document.getElementById(
+        'riesgo'
+    );
+
+
+
+// =============================================================
+// ESTADOS
+// =============================================================
+
+let auraActiva =
+    false;
+
+
+let auraHablando =
+    false;
+
+
+/*
+    ESTADOS VISUALES:
+
+    NORMAL
+    -----------------------------
+    Funcionamiento normal
+
+
+    ANOMALIA
+    -----------------------------
+    Anomalía detectada por ML
+
+
+    EMERGENCIA
+    -----------------------------
+    Límite físico excedido
+*/
+
+let estadoVisual =
+    "NORMAL";
+
+
+let estadoSolicitado =
+    "NORMAL";
+
+
+let transicionEnCurso =
+    false;
+
+
+
+// =============================================================
+// ASSETS DE AURA
+// =============================================================
+
+const AURA = {
+
+
+    // ---------------------------------------------------------
+    // DORMIDA
+    // ---------------------------------------------------------
+
+    dormida:
+        '/static/AURA OJOS CERRADOS.png',
+
+
+    // ---------------------------------------------------------
+    // NORMAL - AZUL
+    // ---------------------------------------------------------
+
+    normal:
+        '/static/AURA NORMAL.png',
+
+
+    parpadeo:
+        '/static/AURA PARPADEO.png',
+
+
+    procesando:
+        '/static/AURA PROCESANDO.png',
+
+
+    hablandoNormal: [
+
+        '/static/AURA HABLANDO 1.png',
+
+        '/static/AURA HABLANDO 2.png',
+
+        '/static/AURA HABLANDO 3.png'
+
+    ],
+
+
+    // ---------------------------------------------------------
+    // ANOMALIA - AMARILLO
+    // ---------------------------------------------------------
+
+    preocupada:
+        '/static/AURA PREOCUPADA.png',
+
+
+    hablandoPreocupada: [
+
+        '/static/AURA PREOCUPADA HABLANDO 1.png',
+
+        '/static/AURA PREOCUPADA HABLANDO 2.png',
+
+        '/static/AURA PREOCUPADA HABLANDO 3.png'
+
+    ],
+
+
+    // ---------------------------------------------------------
+    // EMERGENCIA - ROJO
+    // ---------------------------------------------------------
+
+    emergencia:
+        '/static/AURA ALERTA.png',
+
+
+    hablandoEmergencia: [
+
+        '/static/AURA ALERTA HABLANDO 1.png',
+
+        '/static/AURA ALERTA HABLANDO 2.png',
+
+        '/static/AURA ALERTA HABLANDO 3.png'
+
+    ]
+
+};
+
+
+
+// =============================================================
+// VIDEOS DE TRANSICIÓN
+// =============================================================
+
+const TRANSICIONES = {
+
+
+    NORMAL_ANOMALIA:
+        '/static/AURA NORMAL PREOCUPADA.mp4',
+
+
+    ANOMALIA_NORMAL:
+        '/static/AURA PREOCUPADA NORMAL.mp4',
+
+
+    NORMAL_EMERGENCIA:
+        '/static/AURA NORMAL A ALERTA.mp4',
+
+
+    EMERGENCIA_NORMAL:
+        '/static/AURA ALERTA NORMAL.mp4'
+
+};
+
+
+
+// =============================================================
+// PRE-CARGAR IMÁGENES
+// =============================================================
+
+Object.values(AURA)
+    .flat()
+    .forEach(ruta => {
+
+        const img =
+            new Image();
+
+        img.src =
+            encodeURI(ruta);
+
+    });
+
+
+
+// =============================================================
+// PRE-CARGAR VIDEOS
+// =============================================================
+
+Object.values(TRANSICIONES)
+    .forEach(ruta => {
+
+        const video =
+            document.createElement(
+                'video'
+            );
+
+        video.preload =
+            'auto';
+
+        video.muted =
+            true;
+
+        video.playsInline =
+            true;
+
+        video.src =
+            encodeURI(ruta);
+
+    });
+
+
+
+// =============================================================
+// CAMBIAR SPRITE
+// =============================================================
+
+function cambiarSprite(ruta) {
+
+    // ---------------------------------------------------------
+    // SEGURIDAD
+    // ---------------------------------------------------------
+
+    if (
+        !ruta ||
+        Array.isArray(ruta)
+    ) {
+
+        console.error(
+            '❌ Ruta de sprite inválida:',
+            ruta
+        );
+
+        return;
+    }
+
+
+    sprite.src =
+        encodeURI(ruta);
+
+}
+
+
+
+// =============================================================
+// OBTENER SPRITE ESTÁTICO
+// =============================================================
+
+function obtenerSpriteEstado() {
+
+
+    switch (
+        estadoVisual
+    ) {
+
+
+        // -----------------------------------------------------
+        // AMARILLO
+        // -----------------------------------------------------
+
+        case "ANOMALIA":
+
+            return AURA.preocupada;
+
+
+
+        // -----------------------------------------------------
+        // ROJO
+        // -----------------------------------------------------
+
+        case "EMERGENCIA":
+
+            return AURA.emergencia;
+
+
+
+        // -----------------------------------------------------
+        // AZUL
+        // -----------------------------------------------------
+
+        case "NORMAL":
+
+        default:
+
+            return AURA.normal;
+
+    }
+
+}
+
+
+
+// =============================================================
+// OBTENER FRAMES DE HABLA
+// =============================================================
+
+function obtenerFramesHabla() {
+
+
+    switch (
+        estadoVisual
+    ) {
+
+
+        // -----------------------------------------------------
+        // AMARILLO
+        // -----------------------------------------------------
+
+        case "ANOMALIA":
+
+            return AURA.hablandoPreocupada;
+
+
+
+        // -----------------------------------------------------
+        // ROJO
+        // -----------------------------------------------------
+
+        case "EMERGENCIA":
+
+            return AURA.hablandoEmergencia;
+
+
+
+        // -----------------------------------------------------
+        // AZUL
+        // -----------------------------------------------------
+
+        case "NORMAL":
+
+        default:
+
+            return AURA.hablandoNormal;
+
+    }
+
+}
+
+
+
+// =============================================================
+// ANIMACIÓN DE HABLA
+// =============================================================
+
+let frameHabla =
+    0;
+
+
+let intervaloHabla =
+    null;
+
+
+
+// =============================================================
+// INICIAR HABLA
+// =============================================================
+
+function iniciarHabla() {
+
+
+    // ---------------------------------------------------------
+    // SOLO ANIMAR SI REALMENTE ESTÁ HABLANDO
+    // ---------------------------------------------------------
+
+    if (!auraHablando) {
+
+        return;
+
+    }
+
+
+    if (!auraActiva) {
+
+        return;
+
+    }
+
+
+    // ---------------------------------------------------------
+    // NO CREAR UN SEGUNDO INTERVALO
+    // ---------------------------------------------------------
+
+    if (
+        intervaloHabla !== null
+    ) {
+
+        return;
+
+    }
+
+
+    // ---------------------------------------------------------
+    // NO INTERFERIR CON UN MP4
+    // ---------------------------------------------------------
+
+    if (
+        transicionEnCurso
+    ) {
+
+        return;
+
+    }
+
+
+    // ---------------------------------------------------------
+    // OBTENER FRAMES
+    // ---------------------------------------------------------
+
+    const frames =
+        obtenerFramesHabla();
+
+
+    if (
+        !Array.isArray(frames) ||
+        frames.length === 0
+    ) {
+
+        console.error(
+            "❌ No hay frames de habla para:",
+            estadoVisual
+        );
+
+        return;
+
+    }
+
+
+    // ---------------------------------------------------------
+    // PRIMER FRAME
+    // ---------------------------------------------------------
+
+    frameHabla =
+        0;
+
+
+    cambiarSprite(
+        frames[frameHabla]
+    );
+
+
+    // ---------------------------------------------------------
+    // CICLO DE ANIMACIÓN
+    // ---------------------------------------------------------
+
+    intervaloHabla =
+        setInterval(() => {
+
+
+            // -------------------------------------------------
+            // AURA DEJÓ DE HABLAR
+            // -------------------------------------------------
+
+            if (
+                !auraHablando ||
+                !auraActiva
+            ) {
+
+                detenerHabla();
+
+                return;
+
+            }
+
+
+            // -------------------------------------------------
+            // SI CAMBIÓ A TRANSICIÓN
+            // -------------------------------------------------
+
+            if (
+                transicionEnCurso
+            ) {
+
+                return;
+
+            }
+
+
+            // -------------------------------------------------
+            // FRAMES ACTUALES
+            // -------------------------------------------------
+
+            const framesActuales =
+                obtenerFramesHabla();
+
+
+            if (
+                !Array.isArray(
+                    framesActuales
+                ) ||
+                framesActuales.length === 0
+            ) {
+
+                detenerHabla();
+
+                return;
+
+            }
+
+
+            // -------------------------------------------------
+            // SIGUIENTE FRAME
+            // -------------------------------------------------
+
+            frameHabla++;
+
+
+            if (
+                frameHabla >=
+                framesActuales.length
+            ) {
+
+                frameHabla =
+                    0;
+
+            }
+
+
+            cambiarSprite(
+                framesActuales[
+                    frameHabla
+                ]
+            );
+
+
+        }, 150);
+
+}
+
+
+
+// =============================================================
+// DETENER HABLA
+// =============================================================
+
+function detenerHabla() {
+
+
+    // ---------------------------------------------------------
+    // DETENER INTERVALO
+    // ---------------------------------------------------------
+
+    if (
+        intervaloHabla !== null
+    ) {
+
+        clearInterval(
+            intervaloHabla
+        );
+
+        intervaloHabla =
+            null;
+
+    }
+
+
+    frameHabla =
+        0;
+
+
+    // ---------------------------------------------------------
+    // AURA DORMIDA
+    // ---------------------------------------------------------
+
+    if (!auraActiva) {
+
+        cambiarSprite(
+            AURA.dormida
+        );
+
+        return;
+
+    }
+
+
+    // ---------------------------------------------------------
+    // SI HAY TRANSICIÓN
+    // NO TOCAR EL SPRITE
+    // ---------------------------------------------------------
+
+    if (
+        transicionEnCurso
+    ) {
+
+        return;
+
+    }
+
+
+    // ---------------------------------------------------------
+    // ESTADO ESTÁTICO ACTUAL
+    // ---------------------------------------------------------
+
+    cambiarSprite(
+        obtenerSpriteEstado()
+    );
+
+}
+
+
+
+// =============================================================
+// TRANSICIÓN MP4
+// =============================================================
+
+function obtenerTransicion(
+    estadoAnterior,
+    estadoNuevo
+) {
+
+
+    if (
+        estadoAnterior === "NORMAL" &&
+        estadoNuevo === "ANOMALIA"
+    ) {
+
+        return TRANSICIONES.NORMAL_ANOMALIA;
+
+    }
+
+
+    if (
+        estadoAnterior === "ANOMALIA" &&
+        estadoNuevo === "NORMAL"
+    ) {
+
+        return TRANSICIONES.ANOMALIA_NORMAL;
+
+    }
+
+
+    if (
+        estadoAnterior === "NORMAL" &&
+        estadoNuevo === "EMERGENCIA"
+    ) {
+
+        return TRANSICIONES.NORMAL_EMERGENCIA;
+
+    }
+
+
+    if (
+        estadoAnterior === "EMERGENCIA" &&
+        estadoNuevo === "NORMAL"
+    ) {
+
+        return TRANSICIONES.EMERGENCIA_NORMAL;
+
+    }
+
+
+    return null;
+
+}
+
+
+
+// =============================================================
+// EJECUTAR TRANSICIÓN
+// =============================================================
+
+function reproducirTransicion(
+    estadoNuevo
+) {
+
+
+    // ---------------------------------------------------------
+    // NO DUPLICAR TRANSICIÓN
+    // ---------------------------------------------------------
+
+    if (
+        transicionEnCurso
+    ) {
+
+        return;
+
+    }
+
+
+    const estadoAnterior =
+        estadoVisual;
+
+
+    // ---------------------------------------------------------
+    // SI AURA ESTÁ HABLANDO
+    // NO TAPAR LA BOCA CON VIDEO
+    // ---------------------------------------------------------
+
+    if (
+        auraHablando
+    ) {
+
+        estadoVisual =
+            estadoNuevo;
+
+        return;
+
+    }
+
+
+    const videoRuta =
+        obtenerTransicion(
+            estadoAnterior,
+            estadoNuevo
+        );
+
+
+    // ---------------------------------------------------------
+    // SI NO HAY VIDEO
+    // CAMBIO DIRECTO
+    // ---------------------------------------------------------
+
+    if (!videoRuta) {
+
+        estadoVisual =
+            estadoNuevo;
+
+        cambiarSprite(
+            obtenerSpriteEstado()
+        );
+
+        return;
+
+    }
+
+
+    console.log(
+        `🎬 TRANSICIÓN: ${estadoAnterior} → ${estadoNuevo}`
+    );
+
+
+    transicionEnCurso =
+        true;
+
+
+    // ---------------------------------------------------------
+    // OCULTAR IMAGEN
+    // ---------------------------------------------------------
+
+    sprite.style.display =
+        "none";
+
+
+    // ---------------------------------------------------------
+    // MOSTRAR VIDEO
+    // ---------------------------------------------------------
+
+    transitionVideo.style.display =
+        "block";
+
+
+    transitionVideo.src =
+        encodeURI(videoRuta);
+
+
+    transitionVideo.currentTime =
+        0;
+
+
+    // ---------------------------------------------------------
+    // FINALIZAR
+    // ---------------------------------------------------------
+
+    const finalizar =
+        () => {
+
+
+            transitionVideo.pause();
+
+
+            transitionVideo.style.display =
+                "none";
+
+
+            sprite.style.display =
+                "block";
+
+
+            estadoVisual =
+                estadoNuevo;
+
+
+            transicionEnCurso =
+                false;
+
+
+            transitionVideo.removeAttribute(
+                "src"
+            );
+
+
+            transitionVideo.load();
+
+
+            // -----------------------------------------------
+            // SI ESTÁ HABLANDO
+            // CONTINUAR ANIMACIÓN
+            // -----------------------------------------------
+
+            if (
+                auraHablando
+            ) {
+
+                iniciarHabla();
+
+            }
+
+            else {
+
+                cambiarSprite(
+                    obtenerSpriteEstado()
+                );
+
+            }
+
+
+            console.log(
+                `✅ TRANSICIÓN TERMINADA: ${estadoNuevo}`
+            );
+
+
+            // -----------------------------------------------
+            // SI CAMBIÓ DE ESTADO DURANTE EL VIDEO
+            // -----------------------------------------------
+
+            if (
+                estadoSolicitado !==
+                estadoVisual
+            ) {
+
+                ejecutarEstadoSolicitado();
+
+            }
+
+        };
+
+
+    transitionVideo.onended =
+        finalizar;
+
+
+    transitionVideo.onerror =
+        () => {
+
+            console.warn(
+                "⚠️ Error en transición:",
+                videoRuta
+            );
+
+            finalizar();
+
+        };
+
+
+    // ---------------------------------------------------------
+    // REPRODUCIR
+    // ---------------------------------------------------------
+
+    transitionVideo
+        .play()
+        .catch(error => {
+
+            console.warn(
+                "⚠️ No se pudo iniciar el video:",
+                error
+            );
+
+            finalizar();
+
+        });
+
+}
+
+
+
+// =============================================================
+// SOLICITAR CAMBIO DE ESTADO
+// =============================================================
+
+function solicitarEstadoVisual(
+    nuevoEstado
+) {
+
+
+    estadoSolicitado =
+        nuevoEstado;
+
+
+    // ---------------------------------------------------------
+    // SI ESTÁ HABLANDO
+    // SOLO ACTUALIZAR ESTADO
+    // ---------------------------------------------------------
+
+    if (
+        auraHablando
+    ) {
+
+        estadoVisual =
+            nuevoEstado;
+
+        return;
+
+    }
+
+
+    ejecutarEstadoSolicitado();
+
+}
+
+
+
+// =============================================================
+// EJECUTAR ESTADO SOLICITADO
+// =============================================================
+
+function ejecutarEstadoSolicitado() {
+
+
+    if (
+        !auraActiva
+    ) {
+
+        estadoVisual =
+            estadoSolicitado;
+
+        cambiarSprite(
+            AURA.dormida
+        );
+
+        return;
+
+    }
+
+
+    if (
+        auraHablando
+    ) {
+
+        estadoVisual =
+            estadoSolicitado;
+
+        return;
+
+    }
+
+
+    if (
+        transicionEnCurso
+    ) {
+
+        return;
+
+    }
+
+
+    if (
+        estadoVisual ===
+        estadoSolicitado
+    ) {
+
+        cambiarSprite(
+            obtenerSpriteEstado()
+        );
+
+        return;
+
+    }
+
+
+    reproducirTransicion(
+        estadoSolicitado
+    );
+
+}
+
+
+
+// =============================================================
+// ESTADO DE AURA DESDE PYTHON
+// =============================================================
+
+socket.on(
+    'estado_aura',
+    (data) => {
+
+
+        console.log(
+            "📡 ESTADO AURA RECIBIDO:",
+            data
+        );
+
+
+        auraHablando =
+            Boolean(data.hablando);
+
+
+        auraActiva =
+            Boolean(data.activa);
+
+
+
+        // =====================================================
+        // AURA HABLANDO
+        // =====================================================
+
+        if (
+            auraHablando
+        ) {
+
+
+            if (
+                auraActiva
+            ) {
+
+                iniciarHabla();
+
+            }
+
+
+            estado.innerText =
+                "TRANSMITIENDO RESPUESTA...";
+
+
+            estado.style.color =
+                "#ff0055";
+
+
+            return;
+
+        }
+
+
+
+        // =====================================================
+        // TERMINÓ DE HABLAR
+        // =====================================================
+
+        detenerHabla();
+
+
+        if (
+            auraActiva
+        ) {
+
+
+            estado.innerText =
+                "ESCUCHANDO...";
+
+
+            estado.style.color =
+                "#00f3ff";
+
+
+            // -----------------------------------------------
+            // APLICAR ESTADO PENDIENTE
+            // -----------------------------------------------
+
+            if (
+                estadoSolicitado !==
+                estadoVisual
+            ) {
+
+                ejecutarEstadoSolicitado();
+
+            }
+
+            else {
+
+                cambiarSprite(
+                    obtenerSpriteEstado()
+                );
+
+            }
+
+
+            return;
+
+        }
+
+
+
+        // =====================================================
+        // AURA DORMIDA
+        // =====================================================
+
+        estado.innerText =
+            "MODO ESPERA";
+
+
+        estado.style.color =
+            "#444466";
+
+
+        cambiarSprite(
+            AURA.dormida
+        );
+
+    }
+);
+
+
+
+// =============================================================
+// CONEXIÓN
+// =============================================================
+
+socket.on(
+    'connect',
+    () => {
+
+
+        console.log(
+            "✅ Conectado exitosamente al Servidor AURA"
+        );
+
+
+        auraActiva =
+            false;
+
+
+        auraHablando =
+            false;
+
+
+        estadoVisual =
+            "NORMAL";
+
+
+        estadoSolicitado =
+            "NORMAL";
+
+
+        estado.innerText =
+            "MODO ESPERA";
+
+
+        estado.style.color =
+            "#444466";
+
+
+        cambiarSprite(
+            AURA.dormida
+        );
+
+    }
+);
+
+
+
+// =============================================================
+// DESCONEXIÓN
+// =============================================================
+
+socket.on(
+    'disconnect',
+    () => {
+
+
+        console.warn(
+            "⚠️ Conexión perdida con AURA"
+        );
+
+
+        auraActiva =
+            false;
+
+
+        auraHablando =
+            false;
+
+
+        detenerHabla();
+
+
+        estado.innerText =
+            "DESCONECTADO DEL SERVIDOR";
+
+
+        estado.style.color =
+            "#ff0000";
+
+
+        cambiarSprite(
+            AURA.dormida
+        );
+
+    }
+);
+
+
+
+// =============================================================
+// PARPADEO
+// =============================================================
+
+function programarParpadeo() {
+
+
+    const tiempo =
+        3500 +
+        Math.random() * 4000;
+
+
+    setTimeout(
+        () => {
+
+
+            if (
+                auraActiva &&
+                !auraHablando &&
+                !transicionEnCurso &&
+                estadoVisual === "NORMAL"
+            ) {
+
+
+                cambiarSprite(
+                    AURA.parpadeo
+                );
+
+
+                setTimeout(
+                    () => {
+
+
+                        if (
+                            auraActiva &&
+                            !auraHablando &&
+                            !transicionEnCurso &&
+                            estadoVisual === "NORMAL"
+                        ) {
+
+                            cambiarSprite(
+                                AURA.normal
+                            );
+
+                        }
+
+                    },
+                    180
+                );
+
+            }
+
+
+            programarParpadeo();
+
+
+        },
+        tiempo
+    );
+
+}
+
+
+programarParpadeo();
+
+
+
+// =============================================================
+// TELEMETRÍA
+// =============================================================
+
+socket.on(
+    'telemetria',
+    (data) => {
+
+
+        // =====================================================
+        // TEXTO ML
+        // =====================================================
+
+        const mlText =
+            data.calibrado
+
+                ? (
+                    data.anomalia_ml
+                        ? "ALERTA ML"
+                        : "ML OK"
+                  )
+
+                : `CALIBRANDO (${data.muestras || 0}/300)`;
+
+
+
+        // =====================================================
+        // MOSTRAR TELEMETRÍA
+        // =====================================================
+
+        telemetria.innerText =
+
+            `T: ${data.temp}°C | ` +
+
+            `P: ${data.presion}PSI | ` +
+
+            `I: ${data.corriente}A ` +
+
+            `[${mlText}]`;
+
+
+
+        // =====================================================
+        // PRIORIDAD DE ESTADO
+        // =====================================================
+
+        let nuevoEstado =
+            "NORMAL";
+
+
+        // -----------------------------------------------------
+        // 1. EMERGENCIA FÍSICA
+        // -----------------------------------------------------
+
+        if (
+            data.anomalia_fisica
+        ) {
+
+            nuevoEstado =
+                "EMERGENCIA";
+
+        }
+
+
+        // -----------------------------------------------------
+        // 2. ANOMALÍA ML O RETENCIÓN
+        // -----------------------------------------------------
+
+        else if (
+            data.anomalia_ml ||
+            data.anomalia_ml_retenida
+        ) {
+
+            nuevoEstado =
+                "ANOMALIA";
+
+        }
+
+
+        // -----------------------------------------------------
+        // 3. NORMAL
+        // -----------------------------------------------------
+
+        else {
+
+            nuevoEstado =
+                "NORMAL";
+
+        }
+
+
+
+        // =====================================================
+        // APLICAR ESTADO
+        // =====================================================
+
+        if (
+            nuevoEstado !==
+            estadoSolicitado
+        ) {
+
+            solicitarEstadoVisual(
+                nuevoEstado
+            );
+
+        }
+
+
+
+        // =====================================================
+        // INFORMACIÓN DE RIESGO
+        // =====================================================
+
+        if (
+            data.anomalia_fisica
+        ) {
+
+
+            riesgo.innerText =
+                "🚨 LÍMITE FÍSICO EXCEDIDO";
+
+
+            riesgo.style.color =
+                "#ff0000";
+
+        }
+
+
+        else if (
+            data.anomalia_ml ||
+            data.anomalia_ml_retenida
+        ) {
+
+
+            riesgo.innerText =
+
+                `⚠️ FALLA PROBABLE: ` +
+
+                `${data.prob_falla}% | ` +
+
+                `TIEMPO ESTIMADO: ` +
+
+                `${data.tiempo_fallo}`;
+
+
+            riesgo.style.color =
+                "#ffcc00";
+
+        }
+
+
+        else if (
+            data.calibrado
+        ) {
+
+
+            riesgo.innerText =
+                "SISTEMA OPERATIVO CONFORMADO";
+
+
+            riesgo.style.color =
+                "#00ffcc";
+
+        }
+
+
+        else {
+
+            riesgo.innerText =
+                "";
+
+        }
+
+    }
+);
+
+
+</script>
+
+</body>
+
+</html>
